@@ -226,6 +226,18 @@ The plugin can be configured with the following configuration properties:
 * **contentPackageFiles**: Analyzes the given list of content package files. If this is configured, only these files are validated, and not the main project artifact or dependencies. The files must be located inside the Maven project directory (e.g. src or target folder).
 * **repoInitValidation**: If this is set to `true`, the plugin will execute the repoinit statements in an in-memory JCR repository. In case of failures such as missing CreatePath statements, the build will fail.
 
+## Security Checks for Anonymous Access
+
+The following default analysers make sure that requests without credentials (anonymous visitors) can never get administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
+
+* **aem-anonymous-user** : fails if the Sling authenticator configuration (`org.apache.sling.engine.impl.auth.SlingAuthenticator`) sets `sling.auth.anonymous.user` to `admin` (ignoring case and surrounding spaces). Sling runs every request without credentials as that user. Fix: remove `sling.auth.anonymous.user` and `sling.auth.anonymous.password`. The password is never written to the build log.
+
+For example, this configuration fails the build with `Property 'sling.auth.anonymous.user' is set to 'admin'`:
+
+    {
+        "sling.auth.anonymous.user": "admin"
+    }
+
 ## Advanced Configurations
 
 The following configuration options can be provided to the plugin. However they alter the behaviour of the plugin. Therefore using these configurations might result in your project build succeeding locally - but it might fail in the Cloud Manager pipeline as a different configuration is running there. Therefore it is generally not recommended to change the configuration of the plugin.

@@ -18,8 +18,19 @@ import static org.junit.Assert.assertTrue;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
+import org.apache.sling.feature.ArtifactId;
+import org.apache.sling.feature.Configuration;
+import org.apache.sling.feature.Feature;
+import org.apache.sling.feature.analyser.task.AnalyserTask;
 import org.junit.Test;
+
+import com.adobe.aem.analyser.result.AemAnalyserAnnotation;
+import com.adobe.aem.analyser.result.AemAnalyserResult;
 
 public class AemAnalyserTest {
     
@@ -128,5 +139,45 @@ public class AemAnalyserTest {
 
         assertEquals(1, analyser.getIncludedUserTasks().size());
         assertTrue(analyser.getIncludedUserTasks().contains("mytask"));
+    }
+
+    /**
+     * The task must be registered as a service (otherwise the Sling analyser cannot find it) and run by default,
+     * so the Cloud Manager pipeline enforces it.
+     */
+    @Test public void testAnonymousUserTaskIsRegisteredAndDefault() {
+        assertTrue(registeredTaskIds().contains("aem-anonymous-user"));
+        assertTrue(new AemAnalyser().getIncludedUserTasks().contains("aem-anonymous-user"));
+    }
+
+    /**
+     * Runs the default analyser on a customer (user) feature for the author run mode and checks that
+     * admin as anonymous user fails the result.
+     */
+    @Test public void testDefaultAnalyserReportsAdminAsAnonymousUser() throws Exception {
+        final Feature feature = new Feature(ArtifactId.parse("g:a:slingosgifeature:user-aggregated-author:1"));
+        final Configuration authenticator = new Configuration("org.apache.sling.engine.impl.auth.SlingAuthenticator");
+        authenticator.getProperties().put("sling.auth.anonymous.user", "admin");
+        feature.getConfigurations().add(authenticator);
+
+        final String errors = analyseWithDefaults(feature);
+        assertTrue(errors, errors.contains("'sling.auth.anonymous.user' is set to 'admin'"));
+    }
+
+    /** @return the IDs of all analyser tasks registered as services */
+    private static Set<String> registeredTaskIds() {
+        return StreamSupport.stream(ServiceLoader.load(AnalyserTask.class).spliterator(), false)
+                .map(AnalyserTask::getId)
+                .collect(Collectors.toSet());
+    }
+
+    /** Runs the default analyser on the feature and returns all error messages, one per line. */
+    private static String analyseWithDefaults(final Feature feature) throws Exception {
+        final AemAnalyser analyser = new AemAnalyser();
+        analyser.setArtifactProvider(id -> null); // the feature has no bundles or content packages
+        final AemAnalyserResult result = analyser.analyse(Collections.singletonList(feature));
+        return result.getErrors().stream()
+                .map(AemAnalyserAnnotation::getMessage)
+                .collect(Collectors.joining("\n"));
     }
 }
