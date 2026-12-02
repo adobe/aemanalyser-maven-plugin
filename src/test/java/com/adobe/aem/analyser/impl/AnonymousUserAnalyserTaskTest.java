@@ -13,7 +13,11 @@ package com.adobe.aem.analyser.impl;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+import java.util.Collections;
 
 import org.apache.sling.feature.ArtifactId;
 import org.apache.sling.feature.Configuration;
@@ -68,12 +72,47 @@ public class AnonymousUserAnalyserTaskTest {
         assertFalse(message.getValue().contains("secret-password-value"));
     }
 
-    @Test public void testAdminIgnoringCaseAndSpaces() throws Exception {
-        final Configuration cfg = addAuthenticator(PID, " Admin ");
+    @Test public void testAdminIgnoringCase() throws Exception {
+        final Configuration cfg = addAuthenticator(PID, "Admin");
 
         new AnonymousUserAnalyserTask().execute(ctx);
 
-        Mockito.verify(ctx).reportConfigurationError(Mockito.eq(cfg), Mockito.anyString());
+        Mockito.verify(ctx).reportConfigurationError(Mockito.eq(cfg), Mockito.contains("is set to 'Admin'"));
+    }
+
+    @Test public void testSurroundingSpacesAreNotTrimmed() throws Exception {
+        // Sling does not trim the value, so " admin " is a different user
+        addAuthenticator(PID, " admin ");
+
+        new AnonymousUserAnalyserTask().execute(ctx);
+
+        Mockito.verify(ctx).getFeature();
+        Mockito.verifyNoMoreInteractions(ctx);
+    }
+
+    @Test public void testFirstElementOfArrayOrCollectionIsUsed() throws Exception {
+        // like Felix SCR, the authenticator gets the first element of a multi-value property
+        final Configuration array = addAuthenticator(PID, new String[] {"admin", "anonymous"});
+
+        new AnonymousUserAnalyserTask().execute(ctx);
+
+        Mockito.verify(ctx).reportConfigurationError(Mockito.eq(array), Mockito.contains("is set to 'admin'"));
+
+        feature.getConfigurations().clear();
+        final Configuration collection = addAuthenticator(PID, Arrays.asList("admin", "anonymous"));
+
+        new AnonymousUserAnalyserTask().execute(ctx);
+
+        Mockito.verify(ctx).reportConfigurationError(Mockito.eq(collection), Mockito.contains("is set to 'admin'"));
+    }
+
+    @Test public void testAdminNotFirstInArrayIsFine() throws Exception {
+        addAuthenticator(PID, new String[] {"anonymous", "admin"});
+
+        new AnonymousUserAnalyserTask().execute(ctx);
+
+        Mockito.verify(ctx).getFeature();
+        Mockito.verifyNoMoreInteractions(ctx);
     }
 
     @Test public void testOtherUsersAreFine() throws Exception {
@@ -109,12 +148,23 @@ public class AnonymousUserAnalyserTaskTest {
     @Test public void testIsForbiddenUser() {
         assertTrue(AnonymousUserAnalyserTask.isForbiddenUser("admin"));
         assertTrue(AnonymousUserAnalyserTask.isForbiddenUser("ADMIN"));
-        assertTrue(AnonymousUserAnalyserTask.isForbiddenUser("\tadmin\n"));
+        // not trimmed, like in Sling
+        assertFalse(AnonymousUserAnalyserTask.isForbiddenUser("\tadmin\n"));
+        assertFalse(AnonymousUserAnalyserTask.isForbiddenUser(" admin"));
         assertFalse(AnonymousUserAnalyserTask.isForbiddenUser("administrator"));
         assertFalse(AnonymousUserAnalyserTask.isForbiddenUser("ad min"));
         assertFalse(AnonymousUserAnalyserTask.isForbiddenUser(""));
         assertFalse(AnonymousUserAnalyserTask.isForbiddenUser(null));
-        // the property is a String: other types are ignored
-        assertFalse(AnonymousUserAnalyserTask.isForbiddenUser(new String[] {"admin"}));
+    }
+
+    @Test public void testToSingleStringLikeFelixScr() {
+        assertEquals("admin", AnonymousUserAnalyserTask.toSingleString("admin"));
+        assertEquals("admin", AnonymousUserAnalyserTask.toSingleString(new String[] {"admin", "other"}));
+        assertEquals("admin", AnonymousUserAnalyserTask.toSingleString(Arrays.asList("admin", "other")));
+        assertEquals("5", AnonymousUserAnalyserTask.toSingleString(5));
+        assertEquals("7", AnonymousUserAnalyserTask.toSingleString(new int[] {7, 8}));
+        assertNull(AnonymousUserAnalyserTask.toSingleString(new String[0]));
+        assertNull(AnonymousUserAnalyserTask.toSingleString(Collections.emptyList()));
+        assertNull(AnonymousUserAnalyserTask.toSingleString(null));
     }
 }

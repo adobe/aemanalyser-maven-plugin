@@ -11,6 +11,8 @@
 */
 package com.adobe.aem.analyser.impl;
 
+import java.lang.reflect.Array;
+import java.util.Collection;
 import java.util.Locale;
 
 import org.apache.sling.feature.Configuration;
@@ -24,8 +26,13 @@ import org.apache.sling.feature.analyser.task.AnalyserTaskContext;
  * named in {@value #ANONYMOUS_USER_PROPERTY}. If that user is {@code admin}, every anonymous visitor gets
  * administrator privileges.
  * <p>
- * The user name is compared ignoring case and surrounding spaces, because user IDs are looked up
- * case-insensitively. The value of {@value #ANONYMOUS_PASSWORD_PROPERTY} is never read into a message.
+ * The property is read the same way Felix SCR passes it to the authenticator (see {@link #toSingleString(Object)}),
+ * and the user name is compared ignoring case, because user IDs are looked up case-insensitively. It is not
+ * trimmed, because Sling does not trim it either. The value of {@value #ANONYMOUS_PASSWORD_PROPERTY} is never read
+ * into a message.
+ * <p>
+ * Placeholders (for example {@code $[env:ANONYMOUS_USER]}) are not resolved, so a value that only becomes
+ * {@code admin} at runtime is not detected.
  * <p>
  * The task runs on the user (customer) features. Each of these features is one run mode (for example
  * {@code author} or {@code publish.prod}) with the customer configurations of that run mode already merged, so
@@ -63,7 +70,8 @@ public class AnonymousUserAnalyserTask implements AnalyserTask {
             if (!AUTHENTICATOR_PID.equals(cfg.getPid())) {
                 continue;
             }
-            final Object anonymousUser = cfg.getConfigurationProperties().get(ANONYMOUS_USER_PROPERTY);
+            // the user name as the authenticator receives it, e.g. the first element of an array
+            final String anonymousUser = toSingleString(cfg.getConfigurationProperties().get(ANONYMOUS_USER_PROPERTY));
             if (isForbiddenUser(anonymousUser)) {
                 // only the user name is part of the message, never the password
                 context.reportConfigurationError(cfg, "Property '" + ANONYMOUS_USER_PROPERTY + "' is set to '"
@@ -77,14 +85,38 @@ public class AnonymousUserAnalyserTask implements AnalyserTask {
     /**
      * Checks a configured anonymous user name.
      *
-     * @param value the configured anonymous user; only a String can name a user, other types are ignored
-     * @return {@code true} if it names the forbidden user, ignoring case and surrounding spaces
+     * @param userName the configured anonymous user, as returned by {@link #toSingleString(Object)}
+     * @return {@code true} if it names the forbidden user, ignoring case but not surrounding spaces (Sling does not
+     *         trim the value either)
      */
-    static boolean isForbiddenUser(final Object value) {
-        if (!(value instanceof String)) {
-            return false;
+    static boolean isForbiddenUser(final String userName) {
+        return userName != null && FORBIDDEN_ANONYMOUS_USER.equals(userName.toLowerCase(Locale.ENGLISH));
+    }
+
+    /**
+     * Converts a configuration value to the single String a component gets for a String property, the same way
+     * Felix SCR does ({@code Coercions.coerceToString}, see
+     * <a href="https://github.com/apache/felix-dev/blob/c5a6412f5e0fe183d0c5820ce88389a75c36f6aa/scr/src/main/java/org/apache/felix/scr/impl/helper/Coercions.java#L453-L464">Coercions.java</a>):
+     * <ul>
+     * <li>an array or a collection is replaced by its first element, or {@code null} if it is empty;</li>
+     * <li>a String is returned as it is;</li>
+     * <li>any other value is converted with {@code toString()}.</li>
+     * </ul>
+     *
+     * @param value the raw configuration value, may be {@code null}
+     * @return the String value, or {@code null} if there is none
+     */
+    static String toSingleString(final Object value) {
+        Object single = value;
+        if (single instanceof Collection) {
+            final Collection<?> collection = (Collection<?>) single;
+            single = collection.isEmpty() ? null : collection.iterator().next();
+        } else if (single != null && single.getClass().isArray()) {
+            single = Array.getLength(single) == 0 ? null : Array.get(single, 0);
         }
-        final String userName = ((String) value).trim().toLowerCase(Locale.ENGLISH);
-        return FORBIDDEN_ANONYMOUS_USER.equals(userName);
+        if (single == null) {
+            return null;
+        }
+        return single instanceof String ? (String) single : single.toString();
     }
 }

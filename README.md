@@ -228,9 +228,11 @@ The plugin can be configured with the following configuration properties:
 
 ## Security Checks for Anonymous Access
 
-The following default analysers make sure that requests without credentials (anonymous visitors) can never get administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
+The following default analysers look for OSGi configurations that would give requests without credentials (anonymous visitors) administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
 
-* **aem-anonymous-user** : fails if the Sling authenticator configuration (`org.apache.sling.engine.impl.auth.SlingAuthenticator`) sets `sling.auth.anonymous.user` to `admin` (ignoring case and surrounding spaces). Sling runs every request without credentials as that user. Fix: remove `sling.auth.anonymous.user` and `sling.auth.anonymous.password`. The password is never written to the build log.
+These checks catch common mistakes but cannot catch every way to grant such rights. For example, placeholders such as `$[env:NAME]` or `$[secret:NAME]` are not resolved, so a value that only becomes unsafe at runtime is not detected.
+
+* **aem-anonymous-user** : fails if the Sling authenticator configuration (`org.apache.sling.engine.impl.auth.SlingAuthenticator`) sets `sling.auth.anonymous.user` to `admin` (ignoring case). Sling runs every request without credentials as that user. The value is read like Sling reads it: it is not trimmed, and for an array only the first element is used. Fix: remove `sling.auth.anonymous.user` and `sling.auth.anonymous.password`. The password is never written to the build log.
 
 For example, this configuration fails the build with `Property 'sling.auth.anonymous.user' is set to 'admin'`:
 
