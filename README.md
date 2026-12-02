@@ -226,6 +226,20 @@ The plugin can be configured with the following configuration properties:
 * **contentPackageFiles**: Analyzes the given list of content package files. If this is configured, only these files are validated, and not the main project artifact or dependencies. The files must be located inside the Maven project directory (e.g. src or target folder).
 * **repoInitValidation**: If this is set to `true`, the plugin will execute the repoinit statements in an in-memory JCR repository. In case of failures such as missing CreatePath statements, the build will fail.
 
+## Security Checks for Anonymous Access
+
+The following default analysers look for OSGi configurations that would give requests without credentials (anonymous visitors) administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
+
+These checks catch common mistakes but cannot catch every way to grant such rights. For example, placeholders such as `$[env:NAME]` or `$[secret:NAME]` are not resolved, so a value that only becomes unsafe at runtime is not detected.
+
+* **aem-administrative-principals** : fails if the Oak authorization configuration (`org.apache.jackrabbit.oak.security.authorization.AuthorizationConfigurationImpl`) lists `everyone` or the anonymous principal in `administrativePrincipals`. Oak gives every principal in that list full permissions on the whole repository. The anonymous principal is `anonymous`, or the value of `anonymousId` in `org.apache.jackrabbit.oak.security.user.UserConfigurationImpl` if your project sets it (an explicitly empty value is used as it is, like in Oak). Names are compared exactly, like Oak does. Placeholders in `administrativePrincipals` or `anonymousId` are not resolved, so the values they resolve to are not checked. Fix: remove these names from `administrativePrincipals`.
+
+For example, this configuration fails the build with `Property 'administrativePrincipals' lists the principal(s) 'everyone'`:
+
+    {
+        "administrativePrincipals": ["administrators", "everyone"]
+    }
+
 ## Advanced Configurations
 
 The following configuration options can be provided to the plugin. However they alter the behaviour of the plugin. Therefore using these configurations might result in your project build succeeding locally - but it might fail in the Cloud Manager pipeline as a different configuration is running there. Therefore it is generally not recommended to change the configuration of the plugin.
