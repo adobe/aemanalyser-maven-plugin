@@ -16,6 +16,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 
 import org.apache.sling.feature.ArtifactId;
 import org.apache.sling.feature.Configuration;
@@ -114,11 +115,32 @@ public class AdministrativePrincipalsAnalyserTaskTest {
         executeAndExpectNothing();
     }
 
-    @Test public void testEmptyAnonymousIdFallsBackToDefault() throws Exception {
-        addUserConfiguration("");
+    @Test public void testMissingAnonymousIdUsesDefault() throws Exception {
+        // a user configuration without anonymousId: Oak uses "anonymous"
+        final Configuration user = new Configuration(USER_PID);
+        user.getProperties().put("defaultDepth", 2);
+        feature.getConfigurations().add(user);
         final Configuration cfg = addAuthorization(AUTHORIZATION_PID, new String[] {"anonymous"});
 
         assertTrue(executeAndGetError(cfg).contains("'anonymous'"));
+    }
+
+    @Test public void testEmptyAnonymousIdIsUsedAsIs() throws Exception {
+        // Oak uses an explicitly empty anonymousId as it is, not the default
+        addUserConfiguration("");
+        assertEquals(new LinkedHashSet<>(Arrays.asList("everyone", "")),
+                AdministrativePrincipalsAnalyserTask.getForbiddenPrincipals(feature));
+
+        // so "anonymous" is just an ordinary principal name
+        addAuthorization(AUTHORIZATION_PID, new String[] {"anonymous"});
+        executeAndExpectNothing();
+    }
+
+    @Test public void testEmptyAnonymousIdInAdministrativePrincipalsIsReported() throws Exception {
+        addUserConfiguration("");
+        final Configuration cfg = addAuthorization(AUTHORIZATION_PID, new String[] {"administrators", ""});
+
+        assertTrue(executeAndGetError(cfg).contains("lists the principal(s) ''."));
     }
 
     @Test public void testSingleStringValueIsChecked() throws Exception {

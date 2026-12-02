@@ -228,9 +228,11 @@ The plugin can be configured with the following configuration properties:
 
 ## Security Checks for Anonymous Access
 
-The following default analysers make sure that requests without credentials (anonymous visitors) can never get administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
+The following default analysers look for OSGi configurations that would give requests without credentials (anonymous visitors) administrator rights. They report an error, so the build fails. They check the OSGi configurations of your content packages, once per run mode (for example `author`, `publish` or `publish.prod`).
 
-* **aem-administrative-principals** : fails if the Oak authorization configuration (`org.apache.jackrabbit.oak.security.authorization.AuthorizationConfigurationImpl`) lists `everyone` or the anonymous principal in `administrativePrincipals`. Oak gives every principal in that list full permissions on the whole repository. The anonymous principal is `anonymous`, or the value of `anonymousId` in `org.apache.jackrabbit.oak.security.user.UserConfigurationImpl` if your project sets it. Names are compared exactly, like Oak does. Fix: remove these names from `administrativePrincipals`.
+These checks catch common mistakes but cannot catch every way to grant such rights. For example, placeholders such as `$[env:NAME]` or `$[secret:NAME]` are not resolved, so a value that only becomes unsafe at runtime is not detected.
+
+* **aem-administrative-principals** : fails if the Oak authorization configuration (`org.apache.jackrabbit.oak.security.authorization.AuthorizationConfigurationImpl`) lists `everyone` or the anonymous principal in `administrativePrincipals`. Oak gives every principal in that list full permissions on the whole repository. The anonymous principal is `anonymous`, or the value of `anonymousId` in `org.apache.jackrabbit.oak.security.user.UserConfigurationImpl` if your project sets it (an explicitly empty value is used as it is, like in Oak). Names are compared exactly, like Oak does. Placeholders in `administrativePrincipals` or `anonymousId` are not resolved, so the values they resolve to are not checked. Fix: remove these names from `administrativePrincipals`.
 
 For example, this configuration fails the build with `Property 'administrativePrincipals' lists the principal(s) 'everyone'`:
 

@@ -38,8 +38,12 @@ import org.apache.sling.feature.analyser.task.AnalyserTaskContext;
  * <ul>
  * <li>{@code everyone}: every session, including the one of requests without credentials, has this principal.</li>
  * <li>The anonymous principal: the session of requests without credentials. Its name is the value of
- * {@code anonymousId} in {@value #USER_PID}, or {@code anonymous} if that is not set or empty.</li>
+ * {@code anonymousId} in {@value #USER_PID}, or {@code anonymous} if that is not set. Like in Oak, an explicitly
+ * empty value is used as it is.</li>
  * </ul>
+ * Placeholders (for example {@code $[env:NAME]}) in {@code administrativePrincipals} or {@code anonymousId} are not
+ * resolved, so the values they resolve to at runtime are not checked.
+ * <p>
  * The match is exact, like Oak's own check, which compares principal names with {@code Set.contains}:
  * {@code "Anonymous"} or {@code " everyone"} do not grant anything and are not reported.
  * <p>
@@ -107,11 +111,17 @@ public class AdministrativePrincipalsAnalyserTask implements AnalyserTask {
                 continue;
             }
             final Object configured = cfg.getConfigurationProperties().get(PARAM_ANONYMOUS_ID);
-            // Oak falls back to the default when the property is missing or empty
-            if (configured instanceof String && !((String) configured).isEmpty()) {
+            // Oak (UserUtil.getAnonymousId -> ConfigurationParameters.getConfigValue) uses the default only when the
+            // property is missing. An explicitly empty value is used as it is, so "" stays "" here as well.
+            if (configured instanceof String) {
                 anonymousId = (String) configured;
             }
         }
+        // anonymousId is a user ID, but administrativePrincipals contains principal names. This check assumes that
+        // both are the same, which holds for the account checked here: Oak creates the anonymous user in
+        // UserInitializer with UserManager.createUser(anonymousId, null), and that method uses
+        // new PrincipalImpl(userID) as principal, so the principal name is the user ID. (The everyone principal is
+        // not a user at all; its name is the fixed EveryonePrincipal.NAME.)
         forbidden.add(anonymousId);
         return forbidden;
     }
