@@ -69,6 +69,7 @@ public class AemAnalyser {
         + ",bundle-unversioned-packages"
 	    + ",artifact-rules"
         + ",aem-env-var"
+        + ",aem-anonymous-user"
         + ",repoinit"
         + ",content-packages-validation"
         + ",configurations-basic"
